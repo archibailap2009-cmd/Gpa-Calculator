@@ -1,7 +1,7 @@
 // ---------- Supabase ----------
 // Вставь сюда свои значения: Supabase -> Project Settings -> API
-const SUPABASE_URL = "";       // например "https://abcdxyz.supabase.co"
-const SUPABASE_ANON_KEY = "";  // длинный ключ "anon public" (его можно держать в коде, это нормально)
+const SUPABASE_URL = "https://lzjweczehzxkuixgnnyd.supabase.co";       // например "https://abcdxyz.supabase.co"
+const SUPABASE_ANON_KEY = "sb_publishable_ZrIhZ3UC2XQMkyT8A0ENfg_bCfj7u3I";  // длинный ключ "anon public" (его можно держать в коде, это нормально)
 
 const sb =
   SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase
