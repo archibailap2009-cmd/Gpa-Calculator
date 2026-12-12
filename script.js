@@ -1,13 +1,14 @@
 // ---------- Supabase ----------
-// Вставь сюда свои значения: Supabase -> Project Settings -> API
-const SUPABASE_URL = "https://lzjweczehzxkuixgnnyd.supabase.co";       // например "https://abcdxyz.supabase.co"
-const SUPABASE_ANON_KEY = "sb_publishable_ZrIhZ3UC2XQMkyT8A0ENfg_bCfj7u3I";  // длинный ключ "anon public" (его можно держать в коде, это нормально)
+// Вставь свои значения: Supabase -> Settings -> API Keys (Publishable key) и Data API (Project URL)
+const SUPABASE_URL = "https://lzjweczehzxkuixgnnyd.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_ZrIhZ3UC2XQMkyT8A0ENfg_bCfj7u3I";
 
 const sb =
   SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
     : null;
 
+// Шкала оценок (4.0). Если у вас другая — поменяйте значения здесь.
 const GRADES = [
   { label: "A",  value: 4.0 },
   { label: "A-", value: 3.67 },
@@ -22,85 +23,101 @@ const GRADES = [
   { label: "F",  value: 0 },
 ];
 
-// Таблица по умолчанию. Поменять предметы или кредиты можно прямо здесь.
-const COURSES = [
-  { id: "eng",   name: "English Composition", credits: 6 },
-  { id: "avd",   name: "АВД",                 credits: 6 },
-  { id: "arv",   name: "АРВ",                 credits: 3 },
-  { id: "up",    name: "УП",                  credits: 3 },
-  { id: "bm",    name: "БМ",                  credits: 3 },
-  { id: "km",    name: "КМ",                  credits: 3 },
-  { id: "innov", name: "Инновации",           credits: 3 },
-  { id: "sel",   name: "СЭЛ",                 credits: 3 },
-  { id: "micro", name: "Микроэкономика",      credits: 3 },
-  { id: "dm",    name: "ДМ",                  credits: 4 },
-];
+// Встроенная таблица: всегда первая в каталоге. Предметы и кредиты меняются прямо здесь.
+const DEFAULT_TABLE = {
+  id: "default",
+  name: "DMDT-1-25, 1 семестр",
+  builtin: true,
+  courses: [
+    { id: "eng",   name: "English Composition", credits: 6 },
+    { id: "avd",   name: "АВД",                 credits: 6 },
+    { id: "arv",   name: "АРВ",                 credits: 3 },
+    { id: "up",    name: "УП",                  credits: 3 },
+    { id: "bm",    name: "БМ",                  credits: 3 },
+    { id: "km",    name: "КМ",                  credits: 3 },
+    { id: "innov", name: "Инновации",           credits: 3 },
+    { id: "sel",   name: "СЭЛ",                 credits: 3 },
+    { id: "micro", name: "Микроэкономика",      credits: 3 },
+    { id: "dm",    name: "ДМ",                  credits: 4 },
+  ],
+};
 
-const DEFAULT_TABLE = { id: "default", name: "По умолчанию", courses: COURSES };
-
-const STORAGE_KEY = "gpa-calculator-v2";
-const OLD_STORAGE_KEY = "gpa-calculator-v1";
+const GRADES_KEY = "gpa-calculator-v2"; // оценки по каждой таблице
+const OLD_KEY = "gpa-calculator-v1";
+const OWNED_KEY = "gpa-owned-v1";       // коды редактирования своих таблиц
 const MAX_ROWS = 30;
 
 const $ = (id) => document.getElementById(id);
 const listEl = $("list");
 
-let state = load();
-
 // ---------- Хранилище ----------
-function cloneTable(t) {
-  return { id: t.id, name: t.name, courses: t.courses.map((c) => ({ ...c })) };
+function readJSON(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+}
+function writeJSON(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 
-function load() {
-  let table = DEFAULT_TABLE;
-  let grades = {};
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && saved.table && Array.isArray(saved.table.courses)) {
-      if (saved.table.id !== "default") table = saved.table;
-      grades = saved.grades || {};
-    } else {
-      // старый формат: оценки лежали в одном объекте
-      const old = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY));
-      if (old && old.grades) grades = { default: old.grades };
-    }
-  } catch (e) { /* localStorage недоступен — работаем без сохранения */ }
-  return { table: cloneTable(table), grades };
+function loadGrades() {
+  const v2 = readJSON(GRADES_KEY);
+  if (v2 && v2.grades) return v2.grades;
+  const v1 = readJSON(OLD_KEY); // старый формат: оценки лежали в одном объекте
+  if (v1 && v1.grades) return { default: v1.grades };
+  return {};
 }
 
-function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-}
+let grades = loadGrades();            // { tableId: { courseId: "A" } }
+let owned = readJSON(OWNED_KEY) || {}; // { tableId: "код" }
+let remoteTables = [];                 // таблицы из Supabase
+let currentTable = null;
+let editing = null;                    // таблица, которую сейчас правим (или null при создании)
+
+const saveGrades = () => writeJSON(GRADES_KEY, { grades });
+const saveOwned = () => writeJSON(OWNED_KEY, owned);
 
 function currentGrades() {
-  if (!state.grades[state.table.id]) state.grades[state.table.id] = {};
-  return state.grades[state.table.id];
+  if (!grades[currentTable.id]) grades[currentTable.id] = {};
+  return grades[currentTable.id];
 }
 
-function creditsWord(n) {
+function plural(n, one, few, many) {
   const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return "кредит";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "кредита";
-  return "кредитов";
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+const creditsWord = (n) => plural(n, "кредит", "кредита", "кредитов");
+const subjectsWord = (n) => plural(n, "предмет", "предмета", "предметов");
+
+// ---------- Экраны ----------
+function showCatalog() {
+  $("view-calc").hidden = true;
+  $("view-catalog").hidden = false;
+  currentTable = null;
+  renderCatalog();
+  window.scrollTo(0, 0);
 }
 
-function subjectsWord(n) {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return "предмет";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "предмета";
-  return "предметов";
+function showCalc(table) {
+  currentTable = table;
+  $("view-catalog").hidden = true;
+  $("view-calc").hidden = false;
+  $("edit-table").hidden = !(sb && owned[table.id]);
+  render();
+  window.scrollTo(0, 0);
 }
+
+$("back").addEventListener("click", showCatalog);
 
 // ---------- Калькулятор ----------
 function render() {
-  $("table-name").textContent = state.table.name;
+  $("table-name").textContent = currentTable.name;
   listEl.innerHTML = "";
-  const grades = currentGrades();
+  const g = currentGrades();
 
-  state.table.courses.forEach((course) => {
+  currentTable.courses.forEach((course) => {
     const li = document.createElement("li");
-    const grade = grades[course.id];
+    const grade = g[course.id];
     li.className = "row" + (grade ? " graded" : "");
 
     const name = document.createElement("span");
@@ -118,13 +135,13 @@ function render() {
     select.setAttribute("aria-label", `Оценка: ${course.name}`);
     select.innerHTML =
       `<option value="">Оценка</option>` +
-      GRADES.map((g) => `<option value="${g.label}">${g.label}</option>`).join("");
+      GRADES.map((x) => `<option value="${x.label}">${x.label}</option>`).join("");
     select.value = grade || "";
     select.addEventListener("change", () => {
-      const g = currentGrades();
-      if (select.value) g[course.id] = select.value;
-      else delete g[course.id];
-      save();
+      const cur = currentGrades();
+      if (select.value) cur[course.id] = select.value;
+      else delete cur[course.id];
+      saveGrades();
       li.classList.toggle("graded", !!select.value);
       update();
     });
@@ -139,14 +156,14 @@ function render() {
 
 function update() {
   let points = 0, counted = 0, total = 0;
-  const grades = currentGrades();
+  const g = currentGrades();
 
-  state.table.courses.forEach((c) => {
+  currentTable.courses.forEach((c) => {
     total += c.credits;
-    const g = GRADES.find((x) => x.label === grades[c.id]);
-    if (g) {
+    const gr = GRADES.find((x) => x.label === g[c.id]);
+    if (gr) {
       counted += c.credits;
-      points += g.value * c.credits;
+      points += gr.value * c.credits;
     }
   });
 
@@ -160,16 +177,10 @@ function update() {
 }
 
 $("reset").addEventListener("click", () => {
-  state.grades[state.table.id] = {};
-  save();
+  grades[currentTable.id] = {};
+  saveGrades();
   render();
 });
-
-function selectTable(table) {
-  state.table = cloneTable(table);
-  save();
-  render();
-}
 
 // ---------- Диалоги ----------
 document.querySelectorAll("dialog").forEach((d) => {
@@ -180,16 +191,12 @@ document.querySelectorAll("dialog").forEach((d) => {
 });
 
 // ---------- Каталог ----------
-const catalogDialog = $("catalog-dialog");
 const catalogList = $("catalog-list");
 const catalogStatus = $("catalog-status");
-let catalogData = [];
 
-async function openCatalog() {
-  catalogDialog.showModal();
-  $("catalog-search").value = "";
-  catalogList.innerHTML = "";
-  catalogStatus.textContent = "Загрузка…";
+async function fetchCatalog() {
+  if (!sb) return;
+  catalogStatus.textContent = "Загружаю таблицы других групп…";
 
   const { data, error } = await sb
     .from("course_tables")
@@ -198,30 +205,37 @@ async function openCatalog() {
     .limit(200);
 
   if (error) {
-    catalogStatus.textContent = "Не получилось загрузить каталог. Проверь интернет и попробуй ещё раз.";
+    console.error(error);
+    catalogStatus.textContent = `Не получилось загрузить таблицы: ${error.message}`;
     return;
   }
 
-  catalogData = data.map((t) => ({
+  remoteTables = data.map((t) => ({
     id: t.id,
     name: t.name,
     courses: t.course_items
       .sort((a, b) => a.position - b.position)
       .map((it, i) => ({ id: "c" + i, name: it.name, credits: it.credits })),
   }));
+  catalogStatus.textContent = "";
+  if (currentTable && !currentTable.builtin) {
+    const fresh = remoteTables.find((t) => t.id === currentTable.id);
+    if (fresh) currentTable = fresh;
+  }
   renderCatalog();
 }
 
 function renderCatalog() {
   const q = $("catalog-search").value.trim().toLowerCase();
-  const items = catalogData.filter((t) => t.name.toLowerCase().includes(q));
+  const all = [DEFAULT_TABLE, ...remoteTables];
+  const items = all.filter((t) => t.name.toLowerCase().includes(q));
   catalogList.innerHTML = "";
 
-  if (!catalogData.length) {
-    catalogStatus.textContent = "Пока никто не добавил таблицы. Создай первую!";
-    return;
+  if (!items.length && !catalogStatus.textContent) {
+    catalogStatus.textContent = "Ничего не найдено.";
+  } else if (catalogStatus.textContent === "Ничего не найдено.") {
+    catalogStatus.textContent = "";
   }
-  catalogStatus.textContent = items.length ? "" : "Ничего не найдено.";
 
   items.forEach((t) => {
     const totalCredits = t.courses.reduce((s, c) => s + c.credits, 0);
@@ -235,6 +249,12 @@ function renderCatalog() {
     const title = document.createElement("span");
     title.className = "cat-title";
     title.textContent = t.name;
+    if (owned[t.id]) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = "твоя";
+      title.append(" ", badge);
+    }
 
     const meta = document.createElement("span");
     meta.className = "cat-meta";
@@ -253,32 +273,40 @@ function renderCatalog() {
       row.append(n, cr);
       ul.appendChild(row);
     });
-
     details.append(summary, ul);
 
-    const use = document.createElement("button");
-    use.type = "button";
-    use.textContent = "Использовать";
-    use.addEventListener("click", () => {
-      selectTable(t);
-      catalogDialog.close();
-    });
+    const actions = document.createElement("div");
+    actions.className = "cat-actions";
 
-    li.append(details, use);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.textContent = "Открыть";
+    open.addEventListener("click", () => showCalc(t));
+    actions.appendChild(open);
+
+    if (sb && owned[t.id]) {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "secondary";
+      edit.textContent = "Изменить";
+      edit.addEventListener("click", () => openEditor(t));
+      actions.appendChild(edit);
+    }
+
+    li.append(details, actions);
     catalogList.appendChild(li);
   });
 }
 
 $("catalog-search").addEventListener("input", renderCatalog);
-$("open-catalog").addEventListener("click", openCatalog);
 
-// ---------- Создание таблицы ----------
+// ---------- Создание и изменение таблицы ----------
 const createDialog = $("create-dialog");
 const rowsEl = $("create-rows");
 const errorEl = $("create-error");
 
 function addRow(name = "", credits = "") {
-  if (rowsEl.children.length >= MAX_ROWS) return;
+  if (rowsEl.children.length >= MAX_ROWS) return null;
 
   const row = document.createElement("div");
   row.className = "create-row";
@@ -313,19 +341,37 @@ function addRow(name = "", credits = "") {
   return n;
 }
 
-function openCreate() {
-  $("create-name").value = "";
-  rowsEl.innerHTML = "";
+// table = null — создаём новую, иначе правим существующую
+function openEditor(table) {
+  editing = table;
   errorEl.textContent = "";
-  addRow(); addRow(); addRow();
+  rowsEl.innerHTML = "";
+
+  if (table) {
+    $("create-title").textContent = "Изменить таблицу";
+    $("create-name").value = table.name;
+    table.courses.forEach((c) => addRow(c.name, String(c.credits)));
+    $("create-hint").textContent = "Изменения увидят все, кто откроет эту таблицу. Оценки в калькуляторе привязаны к порядку предметов.";
+  } else {
+    $("create-title").textContent = "Новая таблица";
+    $("create-name").value = "";
+    addRow(); addRow(); addRow();
+    $("create-hint").textContent = "Кредиты — целое число от 1 до 99. Таблицу увидят все, а менять её сможешь только ты — по коду, который покажем после сохранения.";
+  }
   createDialog.showModal();
 }
 
-$("open-create").addEventListener("click", openCreate);
+$("open-create").addEventListener("click", () => openEditor(null));
+$("edit-table").addEventListener("click", () => openEditor(currentTable));
 $("add-row").addEventListener("click", () => {
   const input = addRow();
   if (input) input.focus();
 });
+
+function newKey() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 $("create-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -353,24 +399,92 @@ $("create-form").addEventListener("submit", async (e) => {
   btn.disabled = true;
   btn.textContent = "Сохраняю…";
 
-  const { data, error } = await sb.rpc("create_course_table", { p_name: name, p_items: items });
+  let error;
+  let createdKey = null;
+
+  if (editing) {
+    ({ error } = await sb.rpc("update_course_table", {
+      p_id: editing.id,
+      p_key: owned[editing.id],
+      p_name: name,
+      p_items: items,
+    }));
+  } else {
+    createdKey = newKey();
+    let data;
+    ({ data, error } = await sb.rpc("create_course_table", {
+      p_name: name,
+      p_items: items,
+      p_key: createdKey,
+    }));
+    if (!error) {
+      owned[data] = createdKey;
+      saveOwned();
+    }
+  }
 
   btn.disabled = false;
   btn.textContent = "Сохранить таблицу";
 
   if (error) {
-    errorEl.textContent = "Не получилось сохранить. Попробуй ещё раз.";
+    console.error(error);
+    errorEl.textContent = `Не получилось сохранить: ${error.message}`;
     return;
   }
 
-  selectTable({
-    id: data,
-    name,
-    courses: items.map((it, i) => ({ id: "c" + i, name: it.name, credits: it.credits })),
-  });
   createDialog.close();
+  await fetchCatalog();
+
+  if (createdKey) {
+    $("key-value").value = createdKey;
+    $("key-copy").textContent = "Скопировать";
+    $("key-dialog").showModal();
+  }
+  if (currentTable) showCalc(currentTable); // обновить открытую таблицу
 });
 
-if (sb) $("toolbar-actions").hidden = false;
+$("key-copy").addEventListener("click", async () => {
+  const input = $("key-value");
+  try {
+    await navigator.clipboard.writeText(input.value);
+  } catch (e) {
+    input.select();
+    document.execCommand("copy");
+  }
+  $("key-copy").textContent = "Скопировано";
+});
 
-render();
+// ---------- Вернуть доступ по коду ----------
+$("open-restore").addEventListener("click", () => {
+  $("restore-key").value = "";
+  $("restore-error").textContent = "";
+  $("restore-dialog").showModal();
+});
+
+$("restore-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const key = $("restore-key").value.trim();
+  const err = $("restore-error");
+  err.textContent = "";
+  if (!key) { err.textContent = "Вставь код."; return; }
+
+  const btn = $("restore-save");
+  btn.disabled = true;
+  const { data, error } = await sb.rpc("find_course_table_by_key", { p_key: key });
+  btn.disabled = false;
+
+  if (error) { err.textContent = `Ошибка: ${error.message}`; return; }
+  if (!data) { err.textContent = "Такого кода нет. Проверь, что скопировал его целиком."; return; }
+
+  owned[data] = key;
+  saveOwned();
+  $("restore-dialog").close();
+  renderCatalog();
+});
+
+// ---------- Старт ----------
+if (sb) {
+  $("toolbar-actions").hidden = false;
+  fetchCatalog();
+}
+showCatalog();
