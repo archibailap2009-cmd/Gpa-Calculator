@@ -4,81 +4,99 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPA калькулятор</title>
-  <meta name="description" content="Выбери таблицу своей группы, поставь оценки и сразу увидишь свой GPA.">
+  <meta name="description" content="Открой таблицу своей группы, поставь оценки и сразу увидишь свой GPA.">
+  <meta property="og:title" content="GPA калькулятор">
+  <meta property="og:description" content="Открой таблицу своей группы, поставь оценки и сразу увидишь свой GPA.">
+  <meta name="theme-color" content="#dce4ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#10162a" media="(prefers-color-scheme: dark)">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <!-- Экран 1: каталог -->
-  <main id="view-catalog" class="catalog-view">
+  <main id="view-catalog" class="catalog" hidden>
     <header class="head">
       <h1>GPA калькулятор</h1>
-      <p class="lead">Выбери таблицу своей группы, и предметы с кредитами подставятся сами. Нет своей группы в списке — создай таблицу.</p>
+      <p class="lead">Открой таблицу своей группы и поставь оценки. Предметы и кредиты в ней уже заполнены.</p>
     </header>
 
-    <div class="catalog-tools">
-      <input id="catalog-search" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию">
-      <div class="toolbar-actions" id="toolbar-actions" hidden>
-        <button id="open-create" type="button">Создать таблицу</button>
-        <button id="open-restore" type="button" class="secondary">У меня есть код</button>
-      </div>
+    <div class="tools">
+      <input id="catalog-search" type="search" placeholder="Найти группу" aria-label="Найти группу" autocomplete="off">
+      <button id="open-create" type="button">Создать таблицу</button>
     </div>
 
-    <p id="catalog-status" class="status" role="status"></p>
-    <ul id="catalog-list" class="catalog-list"></ul>
+    <div id="catalog-sections"></div>
+    <div id="catalog-status" class="status" role="status"></div>
+
+    <p class="footnote">Создавал таблицу на другом устройстве? <button id="open-restore" type="button" class="link">Ввести код редактирования</button></p>
   </main>
 
   <!-- Экран 2: калькулятор -->
-  <main id="view-calc" class="layout" hidden>
-    <section class="courses" aria-labelledby="title">
-      <header class="head">
-        <button id="back" type="button" class="back">← Все таблицы</button>
-        <h1 id="title">GPA калькулятор</h1>
-        <p class="lead">Выбери оценку по каждому предмету. Предметы без оценки в расчёт не входят.</p>
-      </header>
-
-      <div class="toolbar">
-        <p class="current">Таблица: <strong id="table-name"></strong></p>
-        <button id="edit-table" type="button" class="secondary" hidden>Изменить таблицу</button>
+  <main id="view-calc" class="calc" hidden>
+    <header class="head">
+      <a href="#" class="back">Все таблицы</a>
+      <h1 id="table-name"></h1>
+      <div class="table-actions">
+        <button id="share" type="button" class="secondary">Поделиться с группой</button>
+        <button id="edit-table" type="button" class="secondary" hidden>Изменить</button>
+        <button id="show-key" type="button" class="secondary" hidden>Код редактирования</button>
       </div>
+    </header>
 
-      <ul id="list" class="list"></ul>
-    </section>
+    <div class="calc-grid">
+      <section class="sheet" aria-label="Предметы">
+        <div class="row row-head" aria-hidden="true"><span>Предмет</span><span>Кредиты</span><span>Оценка</span></div>
+        <ul id="list" class="rows"></ul>
+      </section>
 
-    <aside class="result" aria-live="polite">
-      <p class="label">Твой GPA</p>
-      <p id="gpa" class="gpa">—</p>
-      <div class="bar" role="img" aria-label="Шкала GPA от 0 до 4">
-        <span id="bar-fill"></span>
-      </div>
-      <dl class="stats">
-        <div><dt>Кредиты в расчёте</dt><dd id="counted">0</dd></div>
-        <div><dt>Всего кредитов</dt><dd id="total">0</dd></div>
-        <div><dt>Баллы за кредиты</dt><dd id="points">0</dd></div>
-      </dl>
-      <button id="reset" type="button" class="ghost">Сбросить оценки</button>
-    </aside>
+      <aside class="result">
+        <div class="result-main">
+          <p class="label">Твой GPA</p>
+          <p class="gpa-line" aria-live="polite"><span id="gpa" class="gpa"></span> <span id="gpa-max" class="gpa-max"></span></p>
+        </div>
+        <p id="progress" class="progress"></p>
+        <button id="reset" type="button" class="secondary">Стереть оценки</button>
+        <details class="scale-info">
+          <summary id="scale-name"></summary>
+          <dl id="scale-values" class="scale-values"></dl>
+        </details>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Таблица по ссылке не открылась -->
+  <main id="view-message" class="catalog" hidden>
+    <h1 id="message-title"></h1>
+    <p id="message-text" class="lead"></p>
+    <div class="table-actions">
+      <button id="message-retry" type="button" hidden>Попробовать ещё раз</button>
+      <a href="#" class="button secondary">Все таблицы</a>
+    </div>
   </main>
 
   <!-- Создание / изменение таблицы -->
   <dialog id="create-dialog" aria-labelledby="create-title">
     <form id="create-form" novalidate>
-      <div class="dialog-head">
-        <h2 id="create-title">Новая таблица</h2>
-        <button type="button" class="close" data-close aria-label="Закрыть">×</button>
-      </div>
+      <h2 id="create-title"></h2>
 
       <label class="field">
-        <span>Название таблицы</span>
-        <input id="create-name" type="text" maxlength="60" placeholder="Например: DMDT-1-25, 1 семестр" required>
+        <span>Название</span>
+        <input id="create-name" type="text" maxlength="60" placeholder="DMDT-1-25, 1 семестр" autocomplete="off">
       </label>
 
-      <div class="items-head"><span>Предмет</span><span>Кредиты</span></div>
-      <div id="create-rows" class="create-rows"></div>
+      <fieldset class="field">
+        <legend>Шкала оценок</legend>
+        <div id="scale-options" class="scale-options"></div>
+      </fieldset>
 
-      <button id="add-row" type="button" class="secondary">+ Добавить предмет</button>
+      <fieldset class="field">
+        <legend>Предметы и кредиты</legend>
+        <div id="create-rows" class="create-rows"></div>
+        <button id="add-row" type="button" class="secondary">Добавить предмет</button>
+      </fieldset>
+
       <p id="create-hint" class="hint"></p>
       <p id="create-error" class="error" role="alert"></p>
 
@@ -91,40 +109,35 @@
 
   <!-- Код редактирования -->
   <dialog id="key-dialog" aria-labelledby="key-title">
-    <div class="dialog-head">
-      <h2 id="key-title">Таблица сохранена</h2>
-      <button type="button" class="close" data-close aria-label="Закрыть">×</button>
-    </div>
-    <p>Сохрани код редактирования. По нему только ты сможешь менять эту таблицу, в том числе с другого устройства или после очистки браузера. Потерянный код восстановить нельзя.</p>
+    <h2 id="key-title"></h2>
+    <p>Сохрани код редактирования. С ним можно менять таблицу с другого устройства или после очистки браузера. Восстановить потерянный код нельзя. Группе его не отправляй: для неё есть ссылка.</p>
     <div class="key-row">
       <input id="key-value" type="text" readonly aria-label="Код редактирования">
-      <button id="key-copy" type="button">Скопировать</button>
+      <button id="key-copy" type="button">Скопировать код</button>
     </div>
     <div class="dialog-actions">
-      <button type="button" data-close>Готово</button>
+      <button type="button" class="secondary" data-close>Готово</button>
     </div>
   </dialog>
 
   <!-- Ввод кода -->
   <dialog id="restore-dialog" aria-labelledby="restore-title">
     <form id="restore-form" novalidate>
-      <div class="dialog-head">
-        <h2 id="restore-title">Вернуть доступ к таблице</h2>
-        <button type="button" class="close" data-close aria-label="Закрыть">×</button>
-      </div>
+      <h2 id="restore-title">Вернуть доступ к таблице</h2>
       <label class="field">
         <span>Код редактирования</span>
-        <input id="restore-key" type="text" autocomplete="off" placeholder="Вставь код">
+        <input id="restore-key" type="text" autocomplete="off" spellcheck="false">
       </label>
       <p id="restore-error" class="error" role="alert"></p>
       <div class="dialog-actions">
         <button type="button" class="secondary" data-close>Отмена</button>
-        <button id="restore-save" type="submit">Подтвердить</button>
+        <button id="restore-save" type="submit">Вернуть доступ</button>
       </div>
     </form>
   </dialog>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <div id="toast" class="toast" role="status"></div>
+
   <script src="script.js"></script>
 </body>
 </html>
