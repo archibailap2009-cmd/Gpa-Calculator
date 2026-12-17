@@ -211,6 +211,7 @@ input::placeholder { color: var(--muted); opacity: 0.8; }
 
 .result { position: sticky; top: 24px; grid-column: 2; grid-row: 1 / span 2; }
 
+.goal { scroll-margin-top: 16px; }
 .goal-field { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .goal-field input { width: 84px; font-weight: 600; text-align: center; }
 .goal-answer { margin-top: 14px; max-width: 60ch; }

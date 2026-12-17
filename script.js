@@ -330,6 +330,12 @@ $("goal").addEventListener("input", () => {
   renderGoal();
 });
 
+$("to-goal").addEventListener("click", () => {
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelector(".goal").scrollIntoView({ behavior: calm ? "auto" : "smooth" });
+  $("goal").focus({ preventScroll: true });
+});
+
 function renderGoal() {
   const { courses, scale: scaleId, id } = currentTable;
   const scale = SCALES[scaleId];

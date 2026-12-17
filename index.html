@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <!-- Тексты подставляет script.js по data-i18n, словари лежат в i18n.js -->
@@ -56,6 +56,7 @@
     <header class="table-head">
       <h1 id="table-name"></h1>
       <div class="table-actions">
+        <button id="to-goal" type="button" data-i18n="goalTitle"></button>
         <button id="share" type="button" class="secondary" data-i18n="share"></button>
         <button id="edit-table" type="button" class="secondary" data-i18n="edit" hidden></button>
         <button id="show-key" type="button" class="secondary" data-i18n="code" hidden></button>
@@ -165,8 +166,8 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="i18n.js?v=4"></script>
-  <script src="goal.js?v=4"></script>
-  <script src="script.js?v=4"></script>
+  <script src="i18n.js?v=5"></script>
+  <script src="goal.js?v=5"></script>
+  <script src="script.js?v=5"></script>
 </body>
 </html>
