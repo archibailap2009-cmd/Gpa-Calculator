@@ -75,6 +75,7 @@ button, .button {
 button:disabled { opacity: 0.5; cursor: default; }
 .secondary { background: var(--fill); color: var(--ink); }
 .secondary:hover { background: var(--line); }
+.danger { background: transparent; color: var(--error); margin-right: auto; padding-inline: 0; }
 .link {
   min-height: 0;
   padding: 0;
@@ -157,6 +158,7 @@ input::placeholder { color: var(--muted); opacity: 0.8; }
 .status:empty { display: none; }
 .status button { margin-top: 12px; }
 .footnote { margin-top: 32px; color: var(--muted); font-size: 0.9375rem; }
+.footnote + .footnote { margin-top: 8px; }
 
 /* ---------- Калькулятор ---------- */
 .back {
@@ -207,7 +209,17 @@ input::placeholder { color: var(--muted); opacity: 0.8; }
 .grade.set { background: var(--accent-fill); color: var(--accent); }
 .grade option { font: 1rem "Onest", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
 
-.result { position: sticky; top: 24px; }
+.result { position: sticky; top: 24px; grid-column: 2; grid-row: 1 / span 2; }
+
+.goal-field { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.goal-field input { width: 84px; font-weight: 600; text-align: center; }
+.goal-answer { margin-top: 14px; max-width: 60ch; }
+.plans { width: 100%; margin: 16px 0 12px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.plans th, .plans td { padding: 10px 4px; border-bottom: 1px solid var(--line); text-align: center; font-weight: 600; }
+.plans th:first-child { width: 40%; padding-left: 0; text-align: left; font-weight: 500; overflow-wrap: anywhere; }
+.plans thead th { color: var(--muted); font-size: 0.875rem; font-weight: 400; line-height: 1.3; vertical-align: bottom; }
+.plans tfoot th, .plans tfoot td { border-bottom: 0; }
+.plans tfoot th:first-child { color: var(--muted); }
 .label { font-weight: 500; color: var(--muted); }
 .gpa { font-size: 4.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .gpa-max { margin-left: 6px; color: var(--muted); white-space: nowrap; }
@@ -288,7 +300,8 @@ dialog h2 { margin-bottom: 16px; }
   .topbar { padding: 12px 16px 0; }
   .calc { padding: 12px 16px 120px; }
   .calc-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .result { position: static; }
+  .result { position: static; grid-column: auto; grid-row: auto; }
+  .goal { margin-top: 12px; }
   .result-main {
     position: fixed;
     inset: auto 0 0;

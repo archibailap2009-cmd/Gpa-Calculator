@@ -37,6 +37,8 @@ const GRADES_KEY = "gpa-calculator-v2"; // оценки по каждой таб
 const OLD_KEY = "gpa-calculator-v1";
 const OWNED_KEY = "gpa-owned-v1";       // коды редактирования своих таблиц
 const CATALOG_KEY = "gpa-catalog-v1";   // последняя загруженная версия каталога
+const ADMIN_KEY = "gpa-admin-v1";       // код админа, если он введён на этом устройстве
+const GOAL_KEY = "gpa-goal-v1";         // желаемый GPA
 const REPORTED_KEY = "gpa-reported-v1"; // на что уже пожаловались
 const MAX_ROWS = 30;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -56,6 +58,24 @@ const gradeText = (label) => label.replace("-", "−"); // настоящий м
 
 function randomId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Код вида K7MP-4XQ2. Без похожих символов: 0 и O, 1, I и L
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function newCode() {
+  let code = "";
+  while (code.length < 8) {
+    const [byte] = crypto.getRandomValues(new Uint8Array(1));
+    if (byte < CODE_CHARS.length * 8) code += CODE_CHARS[byte % CODE_CHARS.length];
+  }
+  return code;
+}
+const showCode = (code) => (code.length === 8 ? code.replace(/(.{4})/, "$1-") : code);
+// Регистр, пробелы и дефисы не важны. Старые длинные коды оставляем как есть.
+function cleanCode(text) {
+  const raw = text.trim();
+  if (/^[0-9a-f]{32}$/i.test(raw) || UUID.test(raw)) return raw.toLowerCase();
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
 let toastTimer;
@@ -92,6 +112,8 @@ function loadGrades() {
 
 const grades = loadGrades();             // { tableId: { courseId: "A" } }
 const owned = readJSON(OWNED_KEY) || {}; // { tableId: "код" }
+let adminCode = readJSON(ADMIN_KEY);
+const codeFor = (id) => adminCode || owned[id];
 const reported = readJSON(REPORTED_KEY) || [];
 if (grades.default) {
   if (!grades[DMDT_ID]) grades[DMDT_ID] = grades.default;
@@ -255,8 +277,10 @@ function renderCalc() {
   const chosen = grades[table.id] || {};
 
   $("table-name").textContent = table.name;
-  $("edit-table").hidden = $("show-key").hidden = !owned[table.id];
-  $("report").hidden = !!owned[table.id] || reported.includes(table.id);
+  $("edit-table").hidden = !codeFor(table.id);
+  $("show-key").hidden = !owned[table.id];
+  $("unhide").hidden = !(adminCode && table.hidden);
+  $("report").hidden = !!codeFor(table.id) || reported.includes(table.id);
 
   $("list").replaceChildren(...table.courses.map((course) => {
     const li = el("li", "row");
@@ -295,6 +319,65 @@ function renderResult() {
     ? t("progress", credits, total)
     : t("noGrades");
   $("reset").hidden = !graded;
+  renderGoal();
+}
+
+// ---------- Цель ----------
+const savedGoal = readJSON(GOAL_KEY);
+$("goal").value = typeof savedGoal === "string" ? savedGoal : "3.5";
+$("goal").addEventListener("input", () => {
+  writeJSON(GOAL_KEY, $("goal").value);
+  renderGoal();
+});
+
+function renderGoal() {
+  const { courses, scale: scaleId, id } = currentTable;
+  const scale = SCALES[scaleId];
+  const answer = $("goal-answer");
+  const plans = $("goal-plans");
+  plans.replaceChildren();
+
+  const text = $("goal").value.trim().replace(",", ".");
+  const target = /^\d(\.\d{0,2})?$/.test(text) ? Number(text) : NaN;
+  if (!(target >= 0.1 && target <= scale.max)) {
+    answer.textContent = t("goalInvalid", scale.max.toFixed(1));
+    return;
+  }
+
+  const result = planGoal(courses, grades[id] || {}, scale.grades, target);
+  // Вниз, чтобы 3.497 не показалось как достигнутые 3.50
+  const short = (n) => (Math.floor(n * 100 + 1e-6) / 100).toFixed(2);
+  if (result.status === "done") {
+    answer.textContent = t(result.reached ? "goalReached" : "goalMissed", short(result.gpa));
+  } else if (result.status === "impossible") {
+    answer.textContent = t("goalImpossible", short(result.best));
+  } else if (result.status === "guaranteed") {
+    answer.textContent = t("goalGuaranteed");
+  } else {
+    const need = (Math.ceil(result.need * 100 - 1e-6) / 100).toFixed(2);
+    answer.textContent = t("goalNeed", result.left.length, result.leftCredits, need, result.between.map(gradeText));
+    plans.append(plansTable(result, short), el("p", "hint", `${result.variants.length > 1 ? `${t("plansHint")} ` : ""}${t("goalHint")}`));
+  }
+}
+
+function plansTable({ left, variants }, short) {
+  const table = el("table", "plans");
+  const cell = (tag, scope, text) => {
+    const node = el(tag, "", text);
+    if (scope) node.scope = scope;
+    return node;
+  };
+  const line = (title, texts, tag) => {
+    const tr = el("tr");
+    tr.append(cell("th", tag ? "col" : "row", title), ...texts.map((x) => cell(tag || "td", tag && "col", x)));
+    return tr;
+  };
+  const head = el("thead"), body = el("tbody"), foot = el("tfoot");
+  head.append(line(t("subject"), variants.map((v) => t("plans")[v.id]), "th"));
+  body.append(...left.map((c) => line(c.name, variants.map((v) => gradeText(v.grades.get(c.id))))));
+  foot.append(line(t("plansTotal"), variants.map((v) => short(v.gpa))));
+  table.append(head, body, foot);
+  return table;
 }
 
 $("reset").addEventListener("click", () => {
@@ -365,9 +448,10 @@ function catalogSection(title, tables) {
 }
 
 function renderCatalog() {
+  $("admin-note").hidden = !adminCode;
   const raw = $("catalog-search").value.trim();
   const isMine = (x) => owned[x.id] || calculate(x).gpa !== null;
-  const visible = remoteTables.filter((x) => !x.hidden || isMine(x));
+  const visible = remoteTables.filter((x) => !x.hidden || isMine(x) || adminCode);
   const found = visible.filter((x) => x.name.toLowerCase().includes(raw.toLowerCase()));
   const mine = found.filter(isMine);
   const others = found.filter((x) => !isMine(x));
@@ -476,6 +560,7 @@ function openEditor(table, name = "") {
   $("create-title").textContent = t(table ? "editTable" : "newTable");
   $("create-name").value = table ? table.name : name.slice(0, 60);
   document.querySelector(`input[name="scale"][value="${table ? table.scale : DEFAULT_SCALE}"]`).checked = true;
+  $("delete-table").hidden = !table;
   if (table) table.courses.forEach(addRow);
   else for (let i = 0; i < 4; i++) addRow();
   $("create-hint").textContent = t(table ? "editHint" : "newHint");
@@ -526,13 +611,13 @@ $("create-form").addEventListener("submit", async (e) => {
     const isNew = !editing;
     let id;
     if (isNew) {
-      const key = randomId();
+      const key = newCode();
       id = await api("rpc/create_course_table", { ...payload, p_key: key });
       owned[id] = key;
       saveOwned();
     } else {
       id = editing.id;
-      await api("rpc/update_course_table", { ...payload, p_id: id, p_key: owned[id] });
+      await withCode("rpc/update_course_table", id, payload);
     }
 
     // Уже сохранено: показываем то, что отправили, без лишнего запроса
@@ -564,10 +649,66 @@ $("create-form").addEventListener("submit", async (e) => {
   }
 });
 
+// Запрос с кодом. false от базы значит, что код не подошёл: забываем его
+async function withCode(path, id, body) {
+  const ok = await api(path, { ...body, p_id: id, p_key: codeFor(id) });
+  if (ok) return;
+  if (adminCode) setAdmin(null);
+  else {
+    delete owned[id];
+    saveOwned();
+  }
+  throw new Error("no_access");
+}
+
+$("delete-table").addEventListener("click", async () => {
+  const { id, name } = editing;
+  if (saving || !confirm(t("deleteConfirm", name))) return;
+  saving = $("delete-table").disabled = true;
+  try {
+    await withCode("rpc/delete_course_table", id);
+    remoteTables = remoteTables.filter((x) => x.id !== id);
+    writeJSON(CATALOG_KEY, remoteTables);
+    delete owned[id];
+    delete grades[id];
+    saveOwned();
+    saveGrades();
+    $("create-dialog").close();
+    location.hash = "";
+    toast(t("deleted"));
+  } catch (e) {
+    $("create-error").textContent = errorText(e.message);
+  } finally {
+    saving = $("delete-table").disabled = false;
+  }
+});
+
+// ---------- Админ ----------
+function setAdmin(code) {
+  adminCode = code;
+  try {
+    if (code) writeJSON(ADMIN_KEY, code);
+    else localStorage.removeItem(ADMIN_KEY);
+  } catch (e) { /* приватный режим */ }
+  renderCatalog();
+}
+$("admin-exit").addEventListener("click", () => setAdmin(null));
+$("unhide").addEventListener("click", async () => {
+  const table = currentTable;
+  try {
+    await withCode("rpc/unhide_course_table", table.id);
+    table.hidden = false;
+    $("unhide").hidden = true;
+    toast(t("unhidden"));
+  } catch (e) {
+    toast(errorText(e.message));
+  }
+});
+
 // ---------- Код редактирования ----------
 function openKeyDialog(title) {
   $("key-title").textContent = title;
-  $("key-value").value = owned[currentTable.id];
+  $("key-value").value = showCode(owned[currentTable.id]);
   $("key-dialog").showModal();
 }
 $("show-key").addEventListener("click", () => openKeyDialog(t("editCode")));
@@ -585,14 +726,20 @@ $("open-restore").addEventListener("click", () => {
 
 $("restore-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const key = $("restore-key").value.trim();
+  const key = cleanCode($("restore-key").value);
   const error = $("restore-error");
   error.textContent = key ? "" : t("needCode");
   if (!key) return;
 
   $("restore-save").disabled = true;
   try {
-    const id = await api("rpc/find_course_table_by_key", { p_key: key });
+    const { admin, table_id: id } = await api("rpc/check_code", { p_code: key });
+    if (admin) {
+      setAdmin(key);
+      $("restore-dialog").close();
+      toast(t("adminEntered"));
+      return;
+    }
     if (!id) {
       error.textContent = t("wrongCode");
       return;
