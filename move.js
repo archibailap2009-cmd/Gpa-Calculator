@@ -4,6 +4,8 @@
 // Браузер хранит данные отдельно для каждого адреса, поэтому старый сайт один раз
 // передаёт оценки и коды в части ссылки после #. На сервер эта часть не отправляется.
 (() => {
+  const NEW_SITE = "https://gpaplan.vercel.app/";
+  const OLD_HOST = "archibailap2009-cmd.github.io";
   const GRADES = "gpa-calculator-v2";
   const OWNED = "gpa-owned-v1";
   const PLAIN = ["gpa-lang", "gpa-goal-v1", "gpa-reported-v1"];
@@ -30,5 +32,20 @@
     } catch (e) {
       console.error("Не получилось перенести данные:", e);
     }
+  }
+
+  // Старый сайт: отправляем на новый. Код админа не переносим, его можно ввести заново.
+  if (location.host === OLD_HOST) {
+    let extra = "";
+    try {
+      if (!localStorage.getItem("gpa-moved")) {
+        const v2 = read(GRADES), v1 = read("gpa-calculator-v1");
+        const data = { grades: v2 ? v2.grades : v1 && v1.grades ? { default: v1.grades } : {}, owned: read(OWNED) || {} };
+        for (const key of PLAIN) data[key] = localStorage.getItem(key);
+        extra = `move=${encodeURIComponent(JSON.stringify(data))}`;
+        localStorage.setItem("gpa-moved", "1"); // второй раз не передаём, чтобы не вернуть стёртые оценки
+      }
+    } catch (e) { /* хранилище недоступно, переносить нечего */ }
+    location.replace(NEW_SITE + (location.hash ? location.hash + (extra && `&${extra}`) : extra && `#${extra}`));
   }
 })();
